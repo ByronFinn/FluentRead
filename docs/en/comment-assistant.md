@@ -1,0 +1,30 @@
+# Comment assistant
+
+The comment assistant is an action inside the translation card: select text on a web page (images included), then click **Comment** in the card header, or the **Comment** action beside Comprehend / Grammar / Usage / Practice in the learn row, to generate several paste-ready comments for social platforms in the style you defined.
+
+## Usage
+
+1. **Settings → Translation card**, enable **Comment assistant**; the comment service, model (defaults to the current AI service), comment count (1–5) and style prompt live in the same section as the other translation-card actions.
+2. Click **Settings** inside the card (the entry exists at the bottom of both the Comment and Comprehend tabs) to jump straight to that section.
+3. Select text on a web page: once the translation card opens, click **Comment** in the card header, or switch to the Comment tab via the action row. When selection translation is off, the selection indicator shows a **Comment** button directly. The panel starts generating automatically and shows the selection's translation in the target language at the top (Simplified Chinese by default); when the selection already is the target language (a Chinese selection with a Chinese target), the source text is shown as-is.
+4. Every comment is permanently bilingual: the body is written in the selection's language with the target-language translation right below; when the selection language matches the target, it renders single-language. If a body's language is detected wrongly, the background aligns automatically: entries whose body wrongly uses the target language and whose translation is exactly the selection language are swapped; unfixable entries are dropped — when everything is dropped it retries once automatically, and when only part is dropped the remaining comments show as usual with a notice in the panel. If the model omits a comment translation or the selection translation, the background makes one targeted supplementary call with the same service (per-entry: entries whose body already is the target language are not re-translated), filling in both the selection and comment translations; if that fails the comment bodies still show, the header falls back to the source text, and the panel notes that some translations failed and can be regenerated.
+5. Use **Copy this one** at the bottom-right of a candidate, or **Copy all**; **Regenerate** cancels the previous in-flight request before sending a new one.
+
+Entry rules: the comment entry does not depend on the comprehend assistant's switch; when the translation card is off (selection mode set to off) the indicator still offers the Comment entry. When the selection language equals the target language (including Chinese to Chinese) the comment entry still appears.
+
+## Prompt model
+
+Consistent with the translation card's prompt system: you edit the **Style instruction** section of the "Comment style prompt" editor in the settings page's translation card section; safety rules, selection wrapping and the output contract are fixed in code and user content cannot override them. Style instructions only affect tone, perspective and style; comment language is decided by the target language setting and the selection language detection, and the count is decided by the counter — neither is affected by the prompt (writing "write in X language" or "write N comments" inside the prompt has no effect). Leave it empty for the default style; the `{{count}}` placeholder is replaced by the comment count.
+
+The editor offers a **Preview system prompt** toggle that shows the final assembled system prompt in full (presented as the unidentified-selection-language scenario; the actual language section is injected based on automatic detection), so you can verify where the style instruction lands and which segments are fixed.
+
+## Structure contract
+
+Comment results are returned preferably through a model tool call (`submit_comments`), sharing the structured output mechanism of the reading and writing assistants; when the model calls no tool, or the tool arguments fail validation (an `invalid` call), the background parses the comment payload from the plain-text output or the raw call as a fallback. Returned content is normalized tolerantly rather than rejected wholesale: unknown fields ignored, over-long bodies truncated, invalid entries skipped. Only "format failures" (nothing submitted, unrecoverable structure, truncated output, all-wrong language) automatically retry once, and the retry appends corrective instructions to the system prompt targeting the previous round's specific failure; truncated output also raises the output budget before retrying; provider network and authentication errors, and user cancellation, do not retry (exceptions: when an endpoint explicitly rejects the output budget with a 400 the budget shrinks and retries once, and when it rejects forced tool choice, toolChoice downgrades to free model choice and retries once). Generation calls carry an output-token guard derived from "selection length + comment count + thinking model" (capped at 32768) that always sits slightly above the worst legal output so truncation itself does not manufacture failures. When the model fails to submit per the contract the panel shows a retryable error.
+
+## Boundaries
+
+- Comment results are for immediate copying only; nothing is written to learning records or persisted locally.
+- Every model call counts toward **Model usage** like other AI features (grouped under the translation card's purpose), for reviewing duration and token consumption.
+- Style instructions are user configuration and are exported, backed up and snapshotted with the configuration, handled the same way as translation card prompts.
+- Selection images are downsampled to JPEG on a canvas (transparent pixels flattened onto white) before being sent, up to 4 images with a 1024px side limit; emoji icons are filtered automatically and cross-origin-restricted images are skipped, generating from text only.
