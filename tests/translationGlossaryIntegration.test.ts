@@ -379,12 +379,29 @@ describe('术语库与真实翻译编排协作', () => {
         ['agent 🥹', hunyuanModel],
         ['Read 🥹.\nContinue here.', hunyuanModel],
         [serializeTranslationSlots(['Read 🥹.', 'Continue.'], 'hunyuan-emoji').payload, hunyuanModel],
-        ['Read 🥹.', 'another-model'],
-    ])('匹配术语、结构标记、多行或其他模型时维持原校验 %s', async (origin, model) => {
+    ])('匹配术语、结构标记或多行时维持原校验不降级 %s', async (origin, model) => {
         const h = harness('siliconCloud', model);
         h.provider.mockResolvedValue('已翻译。');
         await expect(h.request({origin})).rejects.toMatchObject({code: 'GLOSSARY_PLACEHOLDER_INVALID'});
         expect(h.provider).toHaveBeenCalledTimes(1);
+        expect(h.cache.size).toBe(0);
+    });
+
+    it('普通 AI 服务单行正文丢失占位符后同样获得字面 emoji 严格重试', async () => {
+        const h = harness('siliconCloud', 'another-model');
+        h.config.glossaryEnabled = false;
+        h.provider.mockResolvedValueOnce('已翻译。').mockResolvedValueOnce('请阅读 🥹 文档。');
+        await expect(h.request({origin: 'Read 🥹 the documentation.'})).resolves.toBe('请阅读 🥹 文档。');
+        expect(h.provider).toHaveBeenCalledTimes(2);
+        expect(h.cache.size).toBe(1);
+    });
+
+    it('自定义 OpenAI 兼容服务的字面 emoji 重试沿用严格校验并拒绝损坏结果', async () => {
+        const h = harness('custom');
+        h.config.glossaryEnabled = false;
+        h.provider.mockResolvedValueOnce('已翻译。').mockResolvedValueOnce('不含图标的译文。');
+        await expect(h.request({origin: 'Read 🥹 the documentation.'})).rejects.toMatchObject({code: 'GLOSSARY_PLACEHOLDER_INVALID'});
+        expect(h.provider).toHaveBeenCalledTimes(2);
         expect(h.cache.size).toBe(0);
     });
 

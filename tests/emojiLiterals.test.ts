@@ -8,7 +8,10 @@ import {Config} from '@/src/core/config/model';
 import {servicesType, resolveConfiguredModel} from '@/src/core/config/catalog';
 
 afterEach(() => vi.unstubAllGlobals());
-const symbols = ['🚚', '👩🏽‍🔬', '🇫🇷', '1️⃣', '#️⃣', '♥️', '✋🏿', '©︎', '🏴\u{E0067}\u{E0062}\u{E007F}'];
+const symbols = ['🚚', '👩🏽‍🔬', '🇫🇷', '1️⃣', '#️⃣', '♥️', '✋🏿', '🏴\u{E0067}\u{E0062}\u{E007F}'];
+// © + VS15（©︎）是显式文本样式，收窄触发面后不再令牌化；©️（+VS16）仍是 emoji 字面。
+const textStyleSymbols = ['©', '®', '™', '‼', '⁉', '✔', '☑', '⚠', '☀'];
+const textStylePresentation = ['©', '®', '™', '‼', '⁉', '✔', '☑', '⚠', '☀', '♥'];
 
 describe('complete translation emoji literals', () => {
     it.each([
@@ -39,7 +42,7 @@ describe('complete translation emoji literals', () => {
         vi.stubGlobal('Intl', Object.create(Intl, {Segmenter: {value: construct}}));
         for (let index = 0; index < 1000; index++) {
             const text = `Read 🚚 😀 © on page ${index}.`;
-            expect(findEmojiLiteralRanges(text).map(({start, end}) => text.slice(start, end))).toEqual(['🚚', '😀', '©']);
+            expect(findEmojiLiteralRanges(text).map(({start, end}) => text.slice(start, end))).toEqual(['🚚', '😀']);
         }
         expect(construct.mock.calls.length).toBe(0);
         const complex = 'Keep 👩🏽‍🔬, 1️⃣ and 🇫🇷 together.';
@@ -70,6 +73,11 @@ describe('complete translation emoji literals', () => {
         const text = `cafe\u0301 123 # * ${symbols.join(' ')} Gate1️⃣end`;
         expect(findEmojiLiteralRanges(text).map(({start, end}) => text.slice(start, end))).toEqual([...symbols, '1️⃣']);
         expect(findEmojiLiteralRanges('普通文字 cafe\u0301 123 # *')).toEqual([]);
+        // 默认文本样式的符号不再触发占位符保护；显式 VS16 请求 emoji 呈现时仍保留。
+        for (const symbol of textStyleSymbols) expect(findEmojiLiteralRanges(`note ${symbol} end`)).toEqual([]);
+        for (const symbol of textStylePresentation) {
+            expect(findEmojiLiteralRanges(`note ${symbol}\uFE0F end`).map(({start, end}) => `note ${symbol}\uFE0F end`.slice(start, end))).toEqual([`${symbol}\uFE0F`]);
+        }
         expect(hasEmojiLiterals(['plain', text])).toBe(true);
         expect(hasEmojiLiterals('plain')).toBe(false);
         expect(hasEmojiLiterals([])).toBe(false);

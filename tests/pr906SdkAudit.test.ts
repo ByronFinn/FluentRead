@@ -122,6 +122,15 @@ describe('PR #906 actual SDK settlement and effective pending policy', () => {
     }
   });
 
+  it('accepts plain string arrays in input order as an equivalent compact batch shape', () => {
+    expect(parseCompactBatch(JSON.stringify(['甲', '乙']), 2)).toEqual(['甲', '乙']);
+    expect(parseCompactBatch('```json\n["甲","乙"]\n```', 2)).toEqual(['甲', '乙']);
+    expect(parseCompactBatch('<think>草稿</think>["甲","乙"]', 2)).toEqual(['甲', '乙']);
+    expect(() => parseCompactBatch('["甲"]', 2)).toThrow(expect.objectContaining({code: 'COMPACT_BATCH_RESPONSE_INVALID'}));
+    expect(() => parseCompactBatch('["甲", 2]', 2)).toThrow(expect.objectContaining({code: 'COMPACT_BATCH_RESPONSE_INVALID'}));
+    expect(() => parseCompactBatch('["甲","乙"]', 3)).toThrow(expect.objectContaining({code: 'COMPACT_BATCH_RESPONSE_INVALID'}));
+  });
+
   it('sends the protected strings as compact JSON and preserves literal tags within the translated strings', async () => {
     const current = {...configFor(), system_role: {}, user_role: {},
       privacyProtection: normalizePrivacyPolicy({enabled: true, mode: 'mask', categories: ['email']})};

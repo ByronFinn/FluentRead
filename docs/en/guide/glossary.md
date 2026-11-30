@@ -38,7 +38,7 @@ Longer overlapping phrases take priority. If several glossaries define the same 
 
 After saving entries, open **Match preview** and paste source text. Check the matched terms, translations, and counts. If nothing matches, inspect the language, website conditions, and conflict guidance.
 
-Preview runs locally even with the master switch off; actual translation respects that switch. Fixed wording can affect surrounding grammar, so use it for names and stable terms. If a service cannot preserve term markers, retry or switch services.
+Preview runs locally even with the master switch off; actual translation respects that switch. Fixed wording can affect surrounding grammar, so use it for names and stable terms. Emoji in the source stay protected even with glossaries disabled (text-style symbols such as ©, ®, ™ are exempt on web pages; document translation keeps them verbatim). When a service fails to preserve protected content, FluentRead first retries once within the original request budget using the raw emoji, and only then asks you to retry or switch services.
 
 ## Import, export, and backup
 

@@ -10,7 +10,7 @@ import {hasOnlyCommonWebTerms, matchCommonWebTerms} from '@/src/core/glossary/co
 import {DocumentInlineMarkerError, documentInlineMarkerRanges, normalizeDocumentInlineMarkers, validateDocumentInlineMarkers} from '@/src/core/translation/documentInlineMarkers';
 import {findDocumentLiteralTerms} from '@/src/core/translation/documentLiterals';
 import {protectDocumentMathText} from '@/src/core/translation/documentMathProtection';
-import {findEmojiLiteralRanges, hasEmojiLiterals, splitBoundaryEmojiLiterals} from '@/src/core/translation/emojiLiterals';
+import {findDocumentEmojiLiteralRanges, findEmojiLiteralRanges, hasEmojiLiterals, hasDocumentEmojiLiterals, splitBoundaryEmojiLiterals} from '@/src/core/translation/emojiLiterals';
 import {parseTranslationSlots, serializeTranslationSlots} from '@/src/core/translation/slotProtocol';
 import {hasTranslationContent} from '@/src/core/translation/result';
 import {attachTranslationProviderConfig, getTranslationGlossarySourceSlots, getTranslationGlossarySourceText} from './requestSnapshot';
@@ -47,7 +47,9 @@ export function prepareGlossaryRequest(message: TranslationRequestMessage, curre
     const documentContext = import.meta.env.BROWSER !== 'userscript' && current.glossaryMatchContext?.context === 'document';
     const summary = Boolean('summaryPrompt' in message && message.summaryPrompt);
     const plan = summary ? {entries: [], automatic: []} : getGlossaryProtectionPlan(current, message.origin);
-    if (!plan.entries.length && (summary || !hasEmojiLiterals(message.origin))) return {message: documentContext
+    // 文档入口用宽 emoji 信号（OCR 符号也要逐字保留）；页面入口用窄信号，© ™ 等文本样式符号不再触发占位符。
+    const emojiPresent = documentContext ? hasDocumentEmojiLiterals(message.origin) : hasEmojiLiterals(message.origin);
+    if (!plan.entries.length && (summary || !emojiPresent)) return {message: documentContext
         ? attachTranslationProviderConfig({...message}, current) : message,
         restore: (result: unknown) => validateDocumentTranslationResult(current, message.origin, result, targetLanguage)};
     const originals = Array.isArray(message.origin) ? message.origin : [message.origin];
@@ -55,11 +57,12 @@ export function prepareGlossaryRequest(message: TranslationRequestMessage, curre
         const terms = documentContext
             ? protectDocumentMathText(text, plan.entries, plan.automatic, String(index), documentInlineMarkerRanges(text))
             : protectGlossaryText(text, plan.entries, String(index));
-        const ranges = findEmojiLiteralRanges(terms.text);
+        const ranges = documentContext ? findDocumentEmojiLiteralRanges(terms.text) : findEmojiLiteralRanges(terms.text);
         if (!ranges.length) return terms;
         const boundary = !documentContext && !reservedProtectionMarker.test(text)
             ? splitBoundaryEmojiLiterals(terms.text, ranges) : {text: terms.text, prefix: '', suffix: ''};
-        const literals = protectGlossaryText(boundary.text, [], `emoji-${index}`, [], undefined, findEmojiLiteralRanges(boundary.text));
+        const literalRanges = documentContext ? findDocumentEmojiLiteralRanges(boundary.text) : findEmojiLiteralRanges(boundary.text);
+        const literals = protectGlossaryText(boundary.text, [], `emoji-${index}`, [], undefined, literalRanges);
         return {text: literals.text, tokens: [...terms.tokens, ...literals.tokens],
             restore(result: unknown) {
                 const restored = terms.restore(literals.restore(result));

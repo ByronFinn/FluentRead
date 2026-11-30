@@ -7,7 +7,13 @@
 
 export interface EmojiLiteralRange {readonly start: number; readonly end: number}
 
-const emojiSignal = /[\p{Extended_Pictographic}\p{Regional_Indicator}]|[#*0-9][\uFE0E\uFE0F]?\u20E3/u;
+// 仅完整的 Emoji_Presentation 字符、区域指示符与键帽序列触发占位符保护；
+// © ® ™ ‼ ⁉ ✔ 等文本表示（默认文本样式的 Extended_Pictographic）在正文里极其常见，
+// 令牌化它们会让普通技术页面整批携带占位符且把失败面放大，收益远小于风险。
+// 文档/PDF 场景另用 documentEmojiSignal 保留旧宽匹配：OCR 扫描件里的 ™ 等符号
+// 仍需逐字保留（见 documentLiteralProtection 的商标用例），且文档批次不走页面级边界拆分。
+const emojiSignal = /\p{Emoji_Presentation}\uFE0F?|\p{Extended_Pictographic}\uFE0F|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3/u;
+const documentEmojiSignal = /[\p{Extended_Pictographic}\p{Regional_Indicator}]|[#*0-9][\uFE0E\uFE0F]?\u20E3/u;
 const emojiAtom = '(?:\\p{Regional_Indicator}{1,2}|[#*0-9][\\uFE0E\\uFE0F]?\\u20E3|\\p{Extended_Pictographic})';
 const emojiExtension = '[\\p{Grapheme_Extend}\\p{Spacing_Mark}\\p{Emoji_Modifier}]*';
 // Unicode 16 Grapheme_Cluster_Break=Prepend；这些前置字形与后面的 emoji 属于同一字素。
@@ -42,21 +48,30 @@ function fallbackRanges(value: string): EmojiLiteralRange[] {
 
 /** 原文范围不进行 NFC/NFKC 规范化，保护后必须恢复完全相同的字符序列。 */
 export function findEmojiLiteralRanges(text: string): EmojiLiteralRange[] {
-    if (!emojiSignal.test(text)) return [];
+    return findEmojiLiteralRangesWithSignal(text, emojiSignal);
+}
+
+/** 文档/PDF 入口保留宽匹配：OCR 扫描件的 ™ 等文本样式符号也必须逐字保留。 */
+export function findDocumentEmojiLiteralRanges(text: string): EmojiLiteralRange[] {
+    return findEmojiLiteralRangesWithSignal(text, documentEmojiSignal);
+}
+
+function findEmojiLiteralRangesWithSignal(text: string, signal: RegExp): EmojiLiteralRange[] {
+    if (!signal.test(text)) return [];
     const result: EmojiLiteralRange[] = [];
     let segmenter: Intl.Segmenter | undefined;
     // 先扫描可能含 emoji 的局部范围，避免原生分段器为长正文每个字符反复处理整篇字符串。
     // 单码点原子已是完整字素；复杂候选再由原生边界核对，旧环境沿完整后备范围处理。
     for (const match of text.matchAll(fallbackPattern)) {
         if (match[0].length === String.fromCodePoint(match[0].codePointAt(0)!).length) {
-            result.push({start: match.index, end: match.index + match[0].length});
+            if (signal.test(match[0])) result.push({start: match.index, end: match.index + match[0].length});
             continue;
         }
         if (typeof Intl.Segmenter === 'function') segmenter ??= new Intl.Segmenter(undefined, {granularity: 'grapheme'});
         const ranges = segmenter ? Array.from(segmenter.segment(match[0]), ({segment, index}) => ({start: index, end: index + segment.length}))
             : fallbackRanges(match[0]);
         for (const range of ranges) {
-            if (emojiSignal.test(match[0].slice(range.start, range.end))) result.push({start: match.index + range.start, end: match.index + range.end});
+            if (signal.test(match[0].slice(range.start, range.end))) result.push({start: match.index + range.start, end: match.index + range.end});
         }
     }
     return result;
@@ -66,6 +81,12 @@ export function findEmojiLiteralRanges(text: string): EmojiLiteralRange[] {
 export function hasEmojiLiterals(text: string | readonly string[]): boolean {
     return typeof text === 'string' ? emojiSignal.test(text)
         : Array.isArray(text) && text.some(value => typeof value === 'string' && emojiSignal.test(value));
+}
+
+/** 文档入口的触发判定与范围扫描共用同一宽信号，页面级身份仍用窄信号。 */
+export function hasDocumentEmojiLiterals(text: string | readonly string[]): boolean {
+    return typeof text === 'string' ? documentEmojiSignal.test(text)
+        : Array.isArray(text) && text.some(value => typeof value === 'string' && documentEmojiSignal.test(value));
 }
 
 /** 两端图形字素由本地原位保留；正文中的 emoji、多行及没有文字的标签仍沿用原协议。 */
